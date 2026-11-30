@@ -2,13 +2,21 @@ name: Publish verified Step-5 weights
 
 on:
   workflow_dispatch:
+    inputs:
+      operation:
+        description: Release operation
+        type: choice
+        default: transfer
+        options:
+          - transfer
+          - recover
 
 permissions:
   contents: read
   id-token: write
 
 concurrency:
-  group: publish-step5-preview
+  group: publish-step5-preview-${{ inputs.operation || 'transfer' }}
   cancel-in-progress: false
 
 jobs:
@@ -31,11 +39,13 @@ jobs:
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/step5-publisher"
           "$RUNNER_TEMP/step5-publisher/bin/python" -m pip install --disable-pip-version-check "huggingface_hub==1.33.0"
-          "$RUNNER_TEMP/step5-publisher/bin/python" -m py_compile publish.py
+          "$RUNNER_TEMP/step5-publisher/bin/python" -m py_compile publish.py recover.py
+          "$RUNNER_TEMP/step5-publisher/bin/python" -m unittest -q test_recovery
 
-      - name: Verify, transfer and publish the completed checkpoint
+      - name: Verify weights and publish the checkpoint
         env:
           HF_SOURCE_BUCKET: ${{ secrets.HF_SOURCE_BUCKET }}
+          STEP5_OPERATION: ${{ inputs.operation }}
           HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
           HF_HUB_ETAG_TIMEOUT: "30"
@@ -48,4 +58,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/step5-publisher/bin/python" publish.py
+          case "$STEP5_OPERATION" in
+            recover) exec "$RUNNER_TEMP/step5-publisher/bin/python" recover.py ;;
+            transfer|"") exec "$RUNNER_TEMP/step5-publisher/bin/python" publish.py ;;
+            *) exit 2 ;;
+          esac
