@@ -1,0 +1,51 @@
+name: Publish verified Step-5 weights
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-step5-preview
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check out the exact workflow revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git -c protocol.version=2 fetch --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git -c advice.detachedHead=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Install the Hugging Face Hub client
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/step5-publisher"
+          "$RUNNER_TEMP/step5-publisher/bin/python" -m pip install --disable-pip-version-check "huggingface_hub==1.33.0"
+          "$RUNNER_TEMP/step5-publisher/bin/python" -m py_compile publish.py
+
+      - name: Verify, transfer and publish the completed checkpoint
+        env:
+          HF_SOURCE_BUCKET: ${{ secrets.HF_SOURCE_BUCKET }}
+          HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+          HF_HUB_ETAG_TIMEOUT: "30"
+          HF_HUB_DOWNLOAD_TIMEOUT: "120"
+          HF_XET_HIGH_PERFORMANCE: "1"
+          HF_XET_CHUNK_CACHE_SIZE_BYTES: "0"
+          HF_XET_SHARD_CACHE_SIZE_LIMIT: "250000000"
+          HF_XET_CACHE: ${{ runner.temp }}/step5-xet
+          PYTHONUNBUFFERED: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/step5-publisher/bin/python" publish.py
