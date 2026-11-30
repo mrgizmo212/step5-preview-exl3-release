@@ -1,9 +1,6 @@
 name: Publish verified Step-5 weights
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/publish.yml']
   workflow_dispatch:
     inputs:
       operation:
@@ -19,12 +16,11 @@ permissions:
   id-token: write
 
 concurrency:
-  group: publish-step5-preview-${{ github.event_name == 'push' && 'recover' || inputs.operation || 'transfer' }}
+  group: publish-step5-preview-${{ inputs.operation || 'transfer' }}
   cancel-in-progress: false
 
 jobs:
   publish:
-    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Launch the approved Step-5 CPU recovery 2026-11-30 c71e') }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -49,7 +45,7 @@ jobs:
       - name: Verify weights and publish the checkpoint
         env:
           HF_SOURCE_BUCKET: ${{ secrets.HF_SOURCE_BUCKET }}
-          STEP5_OPERATION: ${{ github.event_name == 'push' && 'recover' || inputs.operation }}
+          STEP5_OPERATION: ${{ inputs.operation }}
           HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
           HF_HUB_ETAG_TIMEOUT: "30"
